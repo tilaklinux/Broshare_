@@ -113,3 +113,7 @@ You do **not** need a paid email service. Two free options:
 If a student forgets **which email** they registered with, a reset link cannot be sent — ask an admin to find the account by name in the Admin Panel's Users tab and tell them the email.
 
 To test the whole flow against a disposable database, start the backend with `ALLOW_DEV_RESET_LINK=true` and no SMTP configured, then run `node tests/password-reset.mjs` from `backend/`.
+
+## Welcome email
+
+When a student signs up, Broshare sends a greeting email ("Welcome to Broshare, …!") introducing posting, barter proposals, and Trades. It uses the same free SMTP settings as the password reset emails above. Signup never fails because of email: with no SMTP configured the greeting is printed in the backend terminal instead, and delivery errors are only logged. To verify registration resilience against a disposable database, run `node tests/welcome-email.mjs` from `backend/`; with real SMTP configured, also check the new account's inbox.

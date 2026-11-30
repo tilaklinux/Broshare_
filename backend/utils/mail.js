@@ -56,6 +56,61 @@ export async function sendTestEmail(to) {
   return { delivered: true };
 }
 
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[ch]));
+}
+
+// Greeting sent after a successful signup. Never blocks or fails the
+// registration: without SMTP it is printed in the backend terminal.
+export async function sendWelcomeEmail(name, to) {
+  const frontend = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+  if (!transporter) {
+    console.log('\n================ Broshare welcome email ================');
+    console.log(`No SMTP configured, so no email was sent.`);
+    console.log(`Welcome email for ${name} <${to}>: "Welcome to Broshare, ${name}!"`);
+    console.log(`Get started: ${frontend}`);
+    console.log('========================================================\n');
+    return { delivered: false };
+  }
+
+  await transporter.sendMail({
+    from: process.env.MAIL_FROM || process.env.SMTP_USER,
+    to,
+    subject: `Welcome to Broshare, ${name}!`,
+    text: [
+      `Hi ${name},`,
+      '',
+      'Welcome to Broshare — the hostel barter marketplace!',
+      '',
+      'Here is what you can do now:',
+      '- Post an item you no longer need (Post Item)',
+      '- Propose a barter: offer your item, cash, or request something for free',
+      '- Message other students and track your offers in Trades',
+      '',
+      `Start exploring: ${frontend}`,
+      '',
+      'Happy bartering!',
+      'The Broshare team',
+    ].join('\n'),
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto;">
+        <h2 style="color:#059669;">Welcome to Broshare, ${escapeHtml(name)}! 🎉</h2>
+        <p>Hi ${escapeHtml(name)}, thanks for joining the hostel barter marketplace.</p>
+        <p>Here is what you can do now:</p>
+        <ul>
+          <li>Post an item you no longer need</li>
+          <li>Propose a barter — offer your item, cash, or request something for free</li>
+          <li>Message other students and track your offers in Trades</li>
+        </ul>
+        <p><a href="${frontend}" style="display:inline-block;background:#059669;color:#ffffff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:bold;">Start exploring</a></p>
+        <p style="color:#555;">Happy bartering!<br/>The Broshare team</p>
+      </div>`,
+  });
+  return { delivered: true };
+}
+
 export async function sendPasswordResetEmail(to, resetLink) {
   if (!transporter) {
     console.log('\n================ Broshare password reset ================');
