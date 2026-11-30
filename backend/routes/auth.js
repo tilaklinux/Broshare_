@@ -4,7 +4,7 @@ import jwt from 'jsonwebtoken';
 import crypto from 'node:crypto';
 import db from '../db.js';
 import { authenticateToken } from '../middleware/auth.js';
-import { sendPasswordResetEmail } from '../utils/mail.js';
+import { sendPasswordResetEmail, sendWelcomeEmail } from '../utils/mail.js';
 
 const router = express.Router();
 const JWT_SECRET = process.env.JWT_SECRET || 'fallback_secret_key';
@@ -47,6 +47,13 @@ router.post('/register', async (req, res) => {
 
     // Return user data (without password)
     const user = { id: result.insertId, name, email, hostel_name, room_number, role: 'student', status: 'active' };
+
+    // Send the greeting email in the background. Signup must succeed even
+    // if email delivery is not configured or temporarily failing.
+    sendWelcomeEmail(name, email).catch((err) => {
+      console.error('Welcome email failed:', err.message);
+    });
+
     res.status(201).json({ user, token });
   } catch (err) {
     console.error('Register error:', err);
