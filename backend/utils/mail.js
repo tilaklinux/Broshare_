@@ -21,21 +21,46 @@ try {
   console.warn('[mail] nodemailer is not installed; email sending is disabled. Run "npm install" in backend/.');
 }
 
-let transporter = null;
-if (nodemailer && process.env.SMTP_HOST) {
-  console.log(`[mail] SMTP configured: ${process.env.SMTP_HOST}:${process.env.SMTP_PORT || 587} as ${process.env.SMTP_USER || '(no user)'}`);
-} else if (nodemailer) {
-  console.log('[mail] SMTP not configured (SMTP_HOST missing from backend/.env); reset links will be printed in this terminal.');
-}
-if (nodemailer && process.env.SMTP_HOST) {
-  transporter = nodemailer.createTransport({
+const SMTP_PORT = Number(process.env.SMTP_PORT) || 587;
+
+function buildTransporter(port) {
+  return nodemailer.createTransport({
     host: process.env.SMTP_HOST,
-    port: Number(process.env.SMTP_PORT) || 587,
-    secure: Number(process.env.SMTP_PORT) === 465,
+    port,
+    secure: port === 465,
+    // Force IPv4: on networks without IPv6 routing, connecting to Gmail
+    // over IPv6 hangs until it times out.
+    family: 4,
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 20000,
     auth: process.env.SMTP_USER
       ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
       : undefined,
   });
+}
+
+let transporter = null;
+if (nodemailer && process.env.SMTP_HOST) {
+  console.log(`[mail] SMTP configured: ${process.env.SMTP_HOST}:${SMTP_PORT} as ${process.env.SMTP_USER || '(no user)'}`);
+  transporter = buildTransporter(SMTP_PORT);
+} else if (nodemailer) {
+  console.log('[mail] SMTP not configured (SMTP_HOST missing from backend/.env); reset links will be printed in this terminal.');
+}
+
+// Send with one fallback: many college/ISP networks block one of the two
+// submission ports, so if the configured port (465) cannot even connect,
+// retry on the other one (587, and vice versa).
+async function deliver(mailOptions) {
+  try {
+    return await transporter.sendMail(mailOptions);
+  } catch (err) {
+    const connectionFailed = ['ETIMEDOUT', 'ECONNECTION', 'ESOCKET', 'EDNS'].includes(err.code);
+    if (!connectionFailed) throw err;
+    const alternatePort = SMTP_PORT === 465 ? 587 : 465;
+    console.warn(`[mail] Could not connect on port ${SMTP_PORT} (${err.code}). Retrying on port ${alternatePort}…`);
+    return buildTransporter(alternatePort).sendMail(mailOptions);
+  }
 }
 
 export function isMailConfigured() {
@@ -46,7 +71,7 @@ export function isMailConfigured() {
 // `npm run test-email -- you@example.com` in backend/.
 export async function sendTestEmail(to) {
   if (!transporter) return { delivered: false };
-  await transporter.sendMail({
+  await deliver({
     from: process.env.MAIL_FROM || process.env.SMTP_USER,
     to,
     subject: 'Broshare email test',
@@ -75,7 +100,7 @@ export async function sendWelcomeEmail(name, to) {
     return { delivered: false };
   }
 
-  await transporter.sendMail({
+  await deliver({
     from: process.env.MAIL_FROM || process.env.SMTP_USER,
     to,
     subject: `Welcome to Broshare, ${name}!`,
@@ -121,7 +146,7 @@ export async function sendPasswordResetEmail(to, resetLink) {
     return { delivered: false };
   }
 
-  await transporter.sendMail({
+  await deliver({
     from: process.env.MAIL_FROM || process.env.SMTP_USER,
     to,
     subject: 'Reset your Broshare password',
